@@ -607,6 +607,8 @@ print('--------------------------------------------------')
 print('\n CONFIGURING ICM MODEL FILES.')
 print('--------------------------------------------------')
 
+mp_par_dir = '/anvil/projects/x-bcs200007/ewhite12'
+
 #Years to implement new files for hydro model
 hyd_switch_years = []
 hyd_file_orig = []
@@ -619,9 +621,9 @@ links_to_change = [566,943,5872,3790,4958,4962,4963,5857,5858,5859,962,1094,2403
 link_years = [2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026,2026]
 
 # full path to directory with FWA project GIS data files
-FWA_prj_input_dir_MC = '/ocean/projects/bcs200002p/ewhite12/MP2029/MP29_FWOAv24_project_rasters/MC_elev_rasters'
-FWA_prj_input_dir_RR = '/ocean/projects/bcs200002p/ewhite12/MP2029/MP29_FWOAv24_project_rasters/Ridge_Levee_elev_rasters'
-FWA_prj_input_dir_BS = '/ocean/projects/bcs200002p/ewhite12/MP2029/MP29_FWOAv24_project_rasters/BS_SP_edge_erosion_multiplier_rasters'
+FWA_prj_input_dir_MC = '%s/MP29_FWOAv24_project_rasters/MC_elev_rasters' % mp_par_dir
+FWA_prj_input_dir_RR = '%s/MP29_FWOAv24_project_rasters/Ridge_Levee_elev_rasters' % mp_par_dir
+FWA_prj_input_dir_BS = '%s/MP29_FWOAv24_project_rasters/BS_SP_edge_erosion_multiplier_rasters' % mp_par_dir
 
 # Marsh creation project element IDs that are implemented in this simulation
 mc_elementIDs = [11500001,11500002,11500003,11500004,11520001,91580001,91590001,91600001,91610001,91670001,91680001,91690001,91690002,91700001,91720001,91730001,91740001,91750001,91760001,91760002,91770001,91770002,91780001,91780002,91790001,91800001,91810001,91820001,91820002,91830001,91840001,91900001,91910001,91910002,91920001,91930001,91940001,91950001,91960001,92000001,92010001,92010002,92010003,92020001,92020002,92030001,92050001,92050002,92060001,92060002,92070001,92100001]
@@ -2443,7 +2445,7 @@ for year in range(startyear+elapsed_hotstart,endyear_cycle+1):
         lvm_ip_csv.write("16, max_neighbors - maximum number of grid cells that will be allowed in the near and nearest neighbor lists - this will be the number of columns in the neighbor files\n")
         lvm_ip_csv.write("'veg/LAVegMod_coverage_attributes.csv',coverage_attribute_file - file name - with relative path - to csv with model attributes for each coverage type - this file row-order must match the column-order of veg_in_file below\n")
         lvm_ip_csv.write("1,prob_table_type - define which approach to use for est/mort probabilities; (1) use the universal probability of mortality table and the 'mort_est_shift' variable to algorithmically adjust species-level probabilities; (2) use the individual species-level establishement and mortality tables\n")
-        lvm_ip_csv.write("-0.05,mort_est_shift - shift on salinity percentiles to convert from the mortality to the establishment percentiles - default to -0.05; can be between -0.5 and +0.5; establishment conditions are more stringent so something that was a 75th percentile condition becomes a 60th percentile condition (if set to -0.05)\n")
+        lvm_ip_csv.write("9,n_niche_ptiles - number of percentile bins defining the species-level salinity and WLV niche ranges (must correspond to the number of columns provided in 'coverage_attribute_file'\n")
         lvm_ip_csv.write("23,n_ptile - number of bins defining the percentiles included in the universal mortality probability table\n")
         lvm_ip_csv.write("24, n_X_bins - number of bins definiing the X-axis of the establishment and mortability input tables\n")
         lvm_ip_csv.write("39, n_Y_bins - number of bins definiing the Y-axis of the establishment and mortability input tables\n")
@@ -2650,7 +2652,7 @@ for year in range(startyear+elapsed_hotstart,endyear_cycle+1):
     grid_file = r'%s/input/%s_W_grid30.xyz' % (wetland_morph_dir, exist_cond_tag)  #30m grid file zw 05/14/2026
     ndem = file_len(grid_file) #size of 30m grid file zw 05/14/2026
 
-    comp_eco_file = r'%s/input/compartment_ecoregion.csv' % wetland_morph_dir
+    comp_eco_file = r'%s/input/MP29_compartment_ecoregion.csv' % wetland_morph_dir
     eco_vals = np.genfromtxt(comp_eco_file, delimiter=',', skip_header=1, usecols=[1], dtype='int')
     neco = max(set(eco_vals.tolist()))
 
