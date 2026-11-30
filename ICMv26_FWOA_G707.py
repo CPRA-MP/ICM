@@ -607,7 +607,7 @@ print('--------------------------------------------------')
 print('\n CONFIGURING ICM MODEL FILES.')
 print('--------------------------------------------------')
 
-mp_par_dir = '/anvil/projects/x-bcs200007/ewhite12'
+mp_par_dir = '/anvil/projects/x-bcs200007/ewhite12/MP2029'
 
 #Years to implement new files for hydro model
 hyd_switch_years = []
