@@ -1,4 +1,4 @@
-def write_sbatch(sbatch_file,account,email,tag,tag8,ctrl_str,ICMpy,perfflag=1,wallhours):
+def write_sbatch(sbatch_file,account,email,tag,tag8,ctrl_str,ICMpy,perfflag=1,wallhours=48):
     if perfflag == 1:
             perfstr = '/usr/bin/time -v '
     else:
