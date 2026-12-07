@@ -1,10 +1,6 @@
-##launch apptainer with cpra api:
-#/ocean/projects/bcs200002p/shared/python/cpra-python3
-
-from cpra.mp.data.config import BASE_PATH
+from cpra.mp.data import write_data
 from cpra.mp.data.grids import GRIDS
 from cpra.mp.data.variables import VARIABLES
-from cpra.mp.data.raster import cog_path_expression
 from cpra.mp.data.utils import cast_columns, validate_data_frame
 
 import argparse
@@ -12,9 +8,7 @@ import csv
 import numpy as np
 import os
 import pandas as pd
-from pathlib import Path
 import polars as pl
-import rasterio as rio
 from rasterio.transform import from_bounds, rowcol
 
 script_name = os.path.basename(__file__)
@@ -49,7 +43,7 @@ def postprocess_vegty(year,base_icm,model,grid_version,start_year,sterm,gterm):
     print(f"Begin processing {var}")
 
     var_properties = VARIABLES[var]
-    var_dtype = var_properties.dtype
+
     var_time_unit = var_properties.time_units[0]
     geographic_units = var_properties.geographic_units[0]
     grid_str = f'{geographic_units}{grid_version}'
@@ -64,8 +58,8 @@ def postprocess_vegty(year,base_icm,model,grid_version,start_year,sterm,gterm):
     centers_df.columns = centers_df.columns.str.lower()
     centers_df = centers_df.rename(columns={centers_df.columns[0]: "cellid"}) # rename first col for later
     
-    sterm_str = sterm[1:]
-    gterm_str = gterm[1:]
+    sterm_str = int(sterm[1:])
+    gterm_str = int(gterm[1:])
 
     for spec in spec_code:
         kwargs = kwargs_function(variable=var,
@@ -81,10 +75,6 @@ def postprocess_vegty(year,base_icm,model,grid_version,start_year,sterm,gterm):
 
         if validate:
             validate_data_frame(df)
-
-        # create the path for the COG.
-        df = df.with_columns(cog_path=cog_path_expression(df, base_path=BASE_PATH))
-        cog_path = Path(df.select("cog_path").item())
 
         output_df = pd.read_csv(f'{filepath}')
         output_df.columns = output_df.columns.str.lower()
@@ -107,38 +97,25 @@ def postprocess_vegty(year,base_icm,model,grid_version,start_year,sterm,gterm):
         for easting, northing, value in zip(x, y, species_values):
             row, col = rowcol(dst_transform, easting, northing)
             raster[row, col] = value
-        
-        compression="zstd"
-        compression_level=6
 
-        dst_profile = {
-            "compress": compression.upper(),
-            "compression_level": compression_level,
-            "count": 1,
-            "crs": grid.crs,
-            "driver": "COG",
-            "dtype": np.float32, #data.dtype,
-            "height": grid.height,
-            "nodata": -9999,
-            "resampling": "NEAREST",
-            "transform": dst_transform,
-            "width": grid.width
-        }
+        #set creation permissions before writing instead of guessing after
+        previous_umask = os.umask(0o002)
+        try:
+            write_data(data=raster,
+                       validate=validate,
+                       compression="zstd",
+                       compression_level=6,
+                       **kwargs)
+        finally:
+            os.umask(previous_umask)
 
-        cog_path.parent.mkdir(parents=True, exist_ok=True)
-
-        #write data to view in mpdp
-        with rio.open(cog_path, "w", **dst_profile) as dst:
-            dst.update_tags(**kwargs)
-            dst.write(raster, 1)
-
-        os.chmod(cog_path,0o667) #change permissions -rw-rw-rwx
+        print(f"Completed {spec}")
 
     print(f"Complete processing for {var}")
 
 def main():
     #Expected values to be read in from ICM_control.csv
-    # base_icm = '/ocean/projects/bcs200002p/ewhite12/MP2029/ICMv26/S##/G###/[hydro,geomorph,veg]'
+    # base_icm = '/path/to/model/run/S##/G###/[hydro,geomorph,veg]'
     # model = 'icm_v26.0.0'
     # grid_version = '_v002'
     # start_year = 2025
