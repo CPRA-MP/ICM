@@ -1,14 +1,12 @@
-#launch apptainer with cpra api:
-#/ocean/projects/bcs200002p/shared/python/cpra-python3
-
 from cpra.mp.data import write_data
+from cpra.mp.data.grids import GRIDS
 from cpra.mp.data.variables import VARIABLES
 
 import argparse
 from datetime import date
 import os
 import pandas as pd
-import time
+import numpy as np
 
 script_name = os.path.basename(__file__)
 
@@ -23,29 +21,16 @@ hydro_var_lookup = {
     "tmp": "TMP.out",
     "trg": "TRG.out",
     "tss": "TSS.out",
-    "stgm": "STGm.out" 
+    "stgm": "STGm.out"
     }
 
 aggregate_type='mean'
 
-#change file access for files created within a window
-def chmod_recent_files(directory_path, octal_mode=0o667, minutes=1):
-
-    cutoff_time = time.time() - (minutes * 60) #time in seconds
-
-    for filename in os.listdir(directory_path):
-        file_path = os.path.join(directory_path, filename)
-        
-        if os.path.isfile(file_path):
-            #file metadata
-            file_stat = os.stat(file_path)
-            
-            #check file mod time
-            if file_stat.st_mtime >= cutoff_time:
-                os.chmod(file_path, octal_mode)
-
 #only read what you need to minimize memory requirement
-def read_single_year(csv_path, start_year, target_year):
+def read_single_year(csv_path, start_year, target_year, expected_compartments=None):
+
+    if target_year < start_year:
+        raise ValueError("target_year must be greater than or equal to start_year")
 
     model_start_date = date(start_year, 1, 1)
     target_start_date = date(target_year, 1, 1)
@@ -65,7 +50,20 @@ def read_single_year(csv_path, start_year, target_year):
         nrows=rows_to_read,
     )
 
-    df.columns = (df.columns + 1).astype("int32")
+    if len(df) != rows_to_read:
+        raise ValueError(
+            f"{csv_path}: expected {rows_to_read} daily rows for {target_year}, "
+            f"but read {len(df)}; refusing to write a partial year"
+        )
+    if expected_compartments is not None and df.shape[1] != expected_compartments:
+        raise ValueError(
+            f"{csv_path}: expected {expected_compartments} compartment columns, "
+            f"but found {df.shape[1]}"
+        )
+    # Explicit string names are required by the API's wide-to-long detector.
+    # Source column 1 corresponds to compartment 1, as in the original script.
+    df.columns = [str(i) for i in range(1, df.shape[1] + 1)]
+    df = df.apply(pd.to_numeric, errors="raise")
 
     df.insert(
         0,
@@ -89,128 +87,133 @@ def read_single_year(csv_path, start_year, target_year):
     return df
 
 def postprocess_hydro(year,base_icm,model,grid_version,start_year,sterm,gterm):
+    # New output and catalog files inherit group-write permissions under normal
+    # POSIX creation modes. Existing directory permissions/ACLs still apply.
+    previous_umask = os.umask(0o002)
+    try:
 
-    scenario_id = int(sterm[1:])
-    model_group_id = int(gterm[1:])
+        scenario_id = int(sterm[1:])
+        model_group_id = int(gterm[1:])
 
-    for var, file in hydro_var_lookup.items():
+        for var, file in hydro_var_lookup.items():
 
-        print(f"Begin processing {var}")
-        
-        var_properties = VARIABLES[var]
-        var_dtype = str(var_properties.dtype)
+            print(f"Begin processing {var}")
 
-        geographic_units = var_properties.geographic_units[0]
-        grid_str = f'{geographic_units}{grid_version}'
+            var_properties = VARIABLES[var]
+            # Use NumPy dtypes in pandas: Float32 -> float32, Float64 -> float64.
+            # Pandas "Float32" is a nullable extension dtype, not NumPy float32.
+            var_dtype = np.dtype(str(var_properties.dtype).lower())
 
-        filepath = f'{base_icm}/{file}'
+            geographic_units = var_properties.geographic_units[0]
+            grid_str = f'{geographic_units}{grid_version}'
 
-        #read dataframe here
-        df = read_single_year(filepath, start_year, year)
+            filepath = f'{base_icm}/{file}'
 
-        #select columns for compartments only, use this for averaging
-        numeric_cols = df.select_dtypes(include="number").columns
-        
-        if 'daily' in var_properties.time_units:
-            time_unit='daily'
-        
-            df_daily = df.copy() # create a copy of df, need df with pandas-type dates for later
+            #read dataframe here
+            grid = GRIDS[grid_str]
+            if grid.id_min != 1 or grid.id_max != grid.id_count:
+                raise ValueError(f"{grid_str}: this script requires consecutive compartment IDs starting at 1")
+            df = read_single_year(filepath, start_year, year, grid.id_count)
 
-            # after filtering we need to convert pandas date to python date for final write_data
-            df_daily["calendar_day"] = df_daily["calendar_day"].dt.date
+            #select columns for compartments only, use this for averaging
+            numeric_cols = df.columns.drop("calendar_day")
 
-            # convert results datatype
-            df_daily[numeric_cols] = df_daily[numeric_cols].astype(var_dtype)
+            if 'daily' in var_properties.time_units:
+                time_unit='daily'
 
-            #write data to view in mpdp
-            write_data(data=df_daily,
-                        variable=var,
-                        time_unit=time_unit,
-                        grid=grid_str,
-                        model=model,
-                        scenario_id=scenario_id,
-                        model_group_id=model_group_id,
-                        aggregate_type=aggregate_type
-                        )
+                df_daily = df.copy() # create a copy of df, need df with pandas-type dates for later
 
-            print(f"Daily processing for {var} complete")
+                # after filtering we need to convert pandas date to python date for final write_data
+                df_daily["calendar_day"] = df_daily["calendar_day"].dt.date
 
-            directory_path = f"/ocean/projects/bcs200002p/shared/data/variable={var}/grid={grid_str}/time_unit={time_unit}/model_group_id={model_group_id}/scenario_id={scenario_id}/aggregate_type={aggregate_type}"
-            chmod_recent_files(directory_path)
+                # convert results datatype
+                df_daily[numeric_cols] = df_daily[numeric_cols].astype(var_dtype)
 
-        if 'monthly' in var_properties.time_units:
-            time_unit='monthly'
+                #write data to view in mpdp
+                write_data(data=df_daily,
+                            variable=var,
+                            time_unit=time_unit,
+                            grid=grid_str,
+                            model=model,
+                            scenario_id=scenario_id,
+                            model_group_id=model_group_id,
+                            aggregate_type=aggregate_type
+                            )
 
-            # calculate monthly average
-            df_monthly = (
-                df
-                .groupby(df["calendar_day"].dt.to_period("M"))[numeric_cols]
-                .mean()
-                .reset_index()
-            )
-            
-            df_monthly["calendar_day"] = df_monthly["calendar_day"].dt.to_timestamp().dt.date
-            df_monthly[numeric_cols] = df_monthly[numeric_cols].astype(var_dtype)
+                print(f"Daily processing for {var} complete")
 
-            #write data to view in mpdp
-            write_data(data=df_monthly,
-                        variable=var,
-                        time_unit=time_unit,
-                        grid=grid_str,
-                        model=model,
-                        scenario_id=scenario_id,
-                        model_group_id=model_group_id,
-                        aggregate_type=aggregate_type
-                        )
 
-            print(f"Monthly processing for {var} complete")
+            if 'monthly' in var_properties.time_units:
+                time_unit='monthly'
 
-            directory_path = f"/ocean/projects/bcs200002p/shared/data/variable={var}/grid={grid_str}/time_unit={time_unit}"
-            chmod_recent_files(directory_path)
+                # calculate monthly average
+                df_monthly = (
+                    df
+                    .groupby(df["calendar_day"].dt.to_period("M"))[numeric_cols]
+                    .mean()
+                    .reset_index()
+                )
 
-        if 'annual' in var_properties.time_units:
-            time_unit='annual'
+                df_monthly["calendar_day"] = df_monthly["calendar_day"].dt.to_timestamp().dt.date
+                df_monthly[numeric_cols] = df_monthly[numeric_cols].astype(var_dtype)
 
-            # calculate annual average
-            df_annual = (
-                df
-                .groupby(df["calendar_day"].dt.to_period("Y"))[numeric_cols]
-                .mean()
-                .reset_index()
-            )
+                #write data to view in mpdp
+                write_data(data=df_monthly,
+                            variable=var,
+                            time_unit=time_unit,
+                            grid=grid_str,
+                            model=model,
+                            scenario_id=scenario_id,
+                            model_group_id=model_group_id,
+                            aggregate_type=aggregate_type
+                            )
 
-            # convert calendar_day to calendar_year and assign datatype for year values
-            df_annual["calendar_year"] = (
-                df_annual.pop("calendar_day")
-                .dt.year
-                .astype("int32")
-            )
+                print(f"Monthly processing for {var} complete")
 
-            df_annual[numeric_cols] = df_annual[numeric_cols].astype(var_dtype)
 
-            #write data to view in mpdp
-            write_data(data=df_annual,
-                        variable=var,
-                        time_unit='annual',
-                        grid=grid_str,
-                        model=model,
-                        scenario_id=scenario_id,
-                        model_group_id=model_group_id,
-                        aggregate_type='mean'
-                        )
+            if 'annual' in var_properties.time_units:
+                time_unit='annual'
 
-            print(f"Annual processing for {var} complete")
+                # calculate annual average
+                df_annual = (
+                    df
+                    .groupby(df["calendar_day"].dt.to_period("Y"))[numeric_cols]
+                    .mean()
+                    .reset_index()
+                )
 
-            directory_path = f"/ocean/projects/bcs200002p/shared/data/variable={var}/grid={grid_str}/time_unit={time_unit}"
-            chmod_recent_files(directory_path)
+                # convert calendar_day to calendar_year and assign datatype for year values
+                df_annual["calendar_year"] = (
+                    df_annual.pop("calendar_day")
+                    .dt.year
+                    .astype("int32")
+                )
+
+                df_annual[numeric_cols] = df_annual[numeric_cols].astype(var_dtype)
+
+                #write data to view in mpdp
+                write_data(data=df_annual,
+                            variable=var,
+                            time_unit='annual',
+                            grid=grid_str,
+                            model=model,
+                            scenario_id=scenario_id,
+                            model_group_id=model_group_id,
+                            aggregate_type='mean'
+                            )
+
+                print(f"Annual processing for {var} complete")
+
+    finally:
+        os.umask(previous_umask)
 
 def main():
     #Expected values to be read in from ICM_control.csv
-    # base_icm = '/ocean/projects/bcs200002p/ewhite12/MP2029/ICMv26/S##/G###/[hydro,geomorph,veg]'
+    # base_icm = '/path/to/model/run/S##/G###/[hydro,geomorph,veg]'
     # model = 'icm_v26.0.0'
     # grid_version = '_v002'
     # start_year = 2025
-    
+
     parser = argparse.ArgumentParser()
     #yearly value from ICM.py iterations
     parser.add_argument("--year", required=True, type=int)
@@ -238,4 +241,4 @@ def main():
     print(f"{script_name} completed for year {args.year}")
 
 if __name__ == "__main__":
-    main() 
+    main()
