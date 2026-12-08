@@ -633,7 +633,7 @@ mc_years = [2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,202
 mc_elev_datums = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 
 # Marsh creation project element IDs that have deep water areas filled in (leave array empty if all use default shallow water fill threshold)
-mc_eid_with_deep_fill = [11500001,11500002,11500003,11500004,11520001,91580001,91590001,91600001,91610001,91670001,91680001,91690001,91690002,91700001,91720001,91730001,91740001,91750001,91760001,91760002,91770001,91770002,91780001,91780002,91790001,91800001,91810001,91820001,91820002,91830001,91840001,91900001,91910001,91910002,91920001,91930001,91940001,91950001,91960001,92000001,92010001,92010002,92010003,92020001,92020002,92030001,92050001,92050002,92060001,92060002,92070001,92100001]
+mc_eid_with_deep_fill = []#[11500001,11500002,11500003,11500004,11520001,91580001,91590001,91600001,91610001,91670001,91680001,91690001,91690002,91700001,91720001,91730001,91740001,91750001,91760001,91760002,91770001,91770002,91780001,91780002,91790001,91800001,91810001,91820001,91820002,91830001,91840001,91900001,91910001,91910002,91920001,91930001,91940001,91950001,91960001,92000001,92010001,92010002,92010003,92020001,92020002,92030001,92050001,92050002,92060001,92060002,92070001,92100001]
 mc_depth_threshold_def = 0.762
 mc_depth_threshold_deep = 9999.999
 
@@ -644,14 +644,14 @@ mc_links_years = []
 
 
 # Shoreline protection project IDs that are implemented in this simulation
-sp_projectIDs = [11550001,11480001,11540001,11490001,91620001,91650001,91660001,91720002,91760003,91780003,91800002,91850001,91870001,91930002,91960002,91970001,91980005,92020003,92040003,92040004,92050003,92090001]
+sp_projectIDs = []# [11550001,11480001,11540001,11490001,91620001,91650001,91660001,91720002,91760003,91780003,91800002,91850001,91870001,91930002,91960002,91970001,91980005,92020003,92040003,92040004,92050003,92090001]
 # Years (calendar year) to implement each respective shoreline protection project listed above
-sp_years = [2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025]
+sp_years = []#[2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025]
 
 # Levee and ridge project IDs that are implemented in this simulation
-rr_projectIDs = [11500005,11510001,11530001,91560001,91570001,91570002,91890001,91920002,90140012,90140013,90140014,90140015,90140016,90140017,90140018,90140019,92020004,92020005,92030002,92060003,92110001,92110002]
+rr_projectIDs = []#[11500005,11510001,11530001,91560001,91570001,91570002,91890001,91920002,90140012,90140013,90140014,90140015,90140016,90140017,90140018,90140019,92020004,92020005,92030002,92060003,92110001,92110002]
 # Years (calendar year) to implement each respective levee and ridge restoration project listed above
-rr_years = [2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025]
+rr_years = []#[2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025,2025]
 
 # Compartment numbers to have new bed elevations assigned (e.g. dredging)
 comps_to_change_elev = []
@@ -823,11 +823,12 @@ for row in range(64+n_bimode,64+2*n_bimode):
     bidem_fixed_grids.append(inputs[row,1].lstrip().rstrip())
 
 # Postprocessing
-cpra_api = inputs[76,1].lstrip().rstrip()
-main_path = inputs[77,1].lstrip().rstrip()
-model = inputs[78,1].lstrip().rstrip()
-grid_version = inputs[79,1].lstrip().rstrip()
-script_version = inputs[80,1].lstrip().rstrip()
+convert_output = int(inputs[76,1].lstrip().rstrip())
+cpra_api = inputs[77,1].lstrip().rstrip()
+main_path = inputs[78,1].lstrip().rstrip()
+model = inputs[79,1].lstrip().rstrip()
+grid_version = inputs[80,1].lstrip().rstrip()
+script_version = inputs[81,1].lstrip().rstrip()
 
 # read in asci grid structure
 asc_grid_file = os.path.normpath(r'%s/veg_grid.asc' % vegetation_dir)
@@ -3127,35 +3128,99 @@ for year in range(startyear+elapsed_hotstart,endyear_cycle+1):
     ##############################################################
     ##   RUN POSTPROCESSING SCRIPTS FOR HYDRO, VEG, & MORPH     ##
     ##############################################################
-
-    print(f"Postprocessing {year}")
-
-    scripts = {
-        "hydro": [ecohydro_dir, f"{main_path}/{script_version}/postprocess_hydro.py"],
-        "veg_ffibs_cvg": [vegetation_dir, f"{main_path}/{script_version}/postprocess_vegsm_ffibs_cvg.py"],
-        "veg_ffibs_scr": [vegetation_dir, f"{main_path}/{script_version}/postprocess_vegsm_ffibs_scr.py"],
-        "veg_spec": [vegetation_dir, f"{main_path}/{script_version}/postprocess_vegty.py"],
-        "morph": [wetland_morph_dir, f"{main_path}/{script_version}/postprocess_morph.py"]
-        }
-
-    for key,value in scripts.items():
-        base_icm = value[0]
-        script_path = value[1]
-        command = [
-            str(cpra_api), #cpra api is needed for correct py env
-            str(script_path),
-            "--year", str(year),
-            "--base_icm", str(base_icm),
-            "--model", str(model),
-            "--grid_version", str(grid_version),
-            "--start_year", str(startyear),
-            "--sterm", str(sterm),
-            "--gterm", str(gterm)
-        ]
-        print(command)
-
-        subprocess.call(command)
-
+    if convert_output == 1:
+        print(f"Postprocessing {year}")
+    
+        #Run info for temporary dir
+        output_dir_name = f"{gterm}_{sterm}_{year}"
+    
+        scratch_space = os.environ.get("SCRATCH")
+    
+        #These are the default paths, we need these as-is later
+        data_path = os.environ.get("CPRA_MP_DATA_BASE_PATH") 
+        catalog_path = os.environ.get("CPRA_MP_DATA_CATALOG_PATH")
+    
+        #Scratch location for output
+        temp_path = f"{scratch_space}/export_{output_dir_name}"
+        temp_data = f"{temp_path}/data/"
+        temp_catalog = f"{temp_path}/catalog/"
+    
+        #Create temporary dirs in SCRATCH
+        #Note: this will cause an error if the directory exists
+        os.makedirs(temp_data)
+        os.makedirs(temp_catalog)
+    
+        #Set environment variables to different paths for writing output
+        os.environ["CPRA_MP_DATA_BASE_PATH"] = temp_data
+        os.environ["CPRA_MP_DATA_CATALOG_PATH"] = temp_catalog
+    
+        scripts = {
+            "hydro": [ecohydro_dir, f"{main_path}/{script_version}/postprocess_hydro.py"],
+            "veg_ffibs_cvg": [vegetation_dir, f"{main_path}/{script_version}/postprocess_ffibs_cvg.py"],
+            "veg_ffibs_scr": [vegetation_dir, f"{main_path}/{script_version}/postprocess_ffibs_scr.py"],
+            "veg_spec": [vegetation_dir, f"{main_path}/{script_version}/postprocess_vegty.py"],
+            "morph": [wetland_morph_dir, f"{main_path}/{script_version}/postprocess_morph.py"]
+            }
+    
+        for key,value in scripts.items():
+            base_icm = value[0]
+            script_path = value[1]
+            command = [
+                str(cpra_api), #cpra api is needed for correct py env
+                str(script_path),
+                "--year", str(year),
+                "--base_icm", str(base_icm),
+                "--model", str(model),
+                "--grid_version", str(grid_version),
+                "--start_year", str(startyear),
+                "--sterm", str(sterm),
+                "--gterm", str(gterm)
+            ]
+            print(command)
+    
+            subprocess.call(command)
+    
+        #Local storage
+        local_data_dir = f"{data_path}/{output_dir_name}/"
+        local_catalog_dir = f"{catalog_path}/{output_dir_name}/"
+        os.mkdir(local_data_dir)
+        os.mkdir(local_catalog_dir)
+    
+        cmd_data = ["rsync", "-rt", temp_data, local_data_dir]
+        local_data_result = subprocess.call(cmd_data)
+    
+        if local_data_result == 0:
+            print("Local Data Transfer: Sync successful!")
+        else:
+            print(f"Local Data Transfer: Sync failed with exit code {local_data_result}")
+    
+        cmd_catalog = ["rsync", "-rt", temp_catalog, local_catalog_dir]
+        local_catalog_result = subprocess.call(cmd_catalog)
+    
+        if local_catalog_result == 0:
+            print("Local Catalog Transfer: Sync successful!")
+        else:
+            print(f"Local Catalog Transfer: Sync failed with exit code {local_catalog_result}")
+        
+        #Data transfer to portal
+        data_dest = os.environ.get("DATA_DEST")
+        catalog_dest = os.environ.get("CATALOG_DEST")
+    
+        cmd_transfer_data = ["rsync", "-rt", local_data_dir, data_dest]
+        transfer_data = subprocess.call(cmd_transfer_data)
+    
+        if transfer_data == 0:
+            print("Data transfer to portal: Sync successful!")
+        else:
+            print(f"Data transfer to portal: Sync failed with exit code {transfer_data}")
+    
+        cmd_transfer_catalog = ["rsync", "-rt", local_catalog_dir, catalog_dest]
+        transfer_catalog = subprocess.call(cmd_transfer_catalog)
+    
+        if transfer_data == 0:
+            print("Catalog transfer to portal: Sync successful!")
+        else:
+            print(f"Catalog transfer to portal: Sync failed with exit code {transfer_data}")
 
      
 print('\n\n\n')
