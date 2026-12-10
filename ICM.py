@@ -3146,10 +3146,6 @@ for year in range(startyear+elapsed_hotstart,endyear_cycle+1):
         os.makedirs(temp_data)
         os.makedirs(temp_catalog)
     
-        #Set environment variables to different paths for writing output
-        os.environ["CPRA_MP_DATA_BASE_PATH"] = temp_data
-        os.environ["CPRA_MP_DATA_CATALOG_PATH"] = temp_catalog
-    
         scripts = {
             "hydro": [ecohydro_dir, f"{main_path}/{script_version}/postprocess_hydro.py"],
             "veg_ffibs_cvg": [vegetation_dir, f"{main_path}/{script_version}/postprocess_ffibs_cvg.py"],
