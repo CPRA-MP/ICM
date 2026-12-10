@@ -16,7 +16,12 @@ morph_var_lookup = {
 vars_to_process = ['elev', 'lnd_type'] #['inun', 'elev', 'lnd_type']
 validate=True
 
-def postprocess_morph(year,base_icm,model,grid_version,start_year,sterm,gterm):
+def postprocess_morph(out_path,year,base_icm,model,grid_version,start_year,sterm,gterm):
+    
+    #define where to write processed data and catalog files
+    base_path = f"{out_path}/data"
+    catalog_path = f"{out_path}/catalog"
+    
     for var in vars_to_process:
         file_var = morph_var_lookup.get(var)
 
@@ -58,8 +63,9 @@ def postprocess_morph(year,base_icm,model,grid_version,start_year,sterm,gterm):
         #api (v0.56.0) creates the uuid filename, year band description, and catalog entry
         previous_umask = os.umask(0o002)
         try:
-            print("Writing data...")
             write_data(data=data,
+                        base_path=base_path,
+                        catalog_path=catalog_path,
                         variable=var,
                         time_unit=var_time_unit,
                         grid=grid_str,
@@ -81,6 +87,9 @@ def main():
     # start_year = 2025
 
     parser = argparse.ArgumentParser()
+    #define output path
+    parser.add_argument("--out_path", required=True)
+
     #yearly value from ICM.py iterations
     parser.add_argument("--year", required=True, type=int)
 
@@ -95,6 +104,7 @@ def main():
     args = parser.parse_args()
 
     postprocess_morph(
+        out_path=args.out_path,
         year=args.year,
         base_icm=args.base_icm,
         model=args.model,

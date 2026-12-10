@@ -86,7 +86,12 @@ def read_single_year(csv_path, start_year, target_year, expected_compartments=No
 
     return df
 
-def postprocess_hydro(year,base_icm,model,grid_version,start_year,sterm,gterm):
+def postprocess_hydro(out_path,year,base_icm,model,grid_version,start_year,sterm,gterm):
+    
+    #define where to write processed data and catalog files
+    base_path = f"{out_path}/data"
+    catalog_path = f"{out_path}/catalog"
+    
     # New output and catalog files inherit group-write permissions under normal
     # POSIX creation modes. Existing directory permissions/ACLs still apply.
     previous_umask = os.umask(0o002)
@@ -131,6 +136,8 @@ def postprocess_hydro(year,base_icm,model,grid_version,start_year,sterm,gterm):
 
                 #write data to view in mpdp
                 write_data(data=df_daily,
+                            base_path=base_path,
+                            catalog_path=catalog_path,
                             variable=var,
                             time_unit=time_unit,
                             grid=grid_str,
@@ -159,6 +166,8 @@ def postprocess_hydro(year,base_icm,model,grid_version,start_year,sterm,gterm):
 
                 #write data to view in mpdp
                 write_data(data=df_monthly,
+                            base_path=base_path,
+                            catalog_path=catalog_path,
                             variable=var,
                             time_unit=time_unit,
                             grid=grid_str,
@@ -193,6 +202,8 @@ def postprocess_hydro(year,base_icm,model,grid_version,start_year,sterm,gterm):
 
                 #write data to view in mpdp
                 write_data(data=df_annual,
+                            base_path=base_path,
+                            catalog_path=catalog_path,
                             variable=var,
                             time_unit='annual',
                             grid=grid_str,
@@ -215,6 +226,9 @@ def main():
     # start_year = 2025
 
     parser = argparse.ArgumentParser()
+    #define output path
+    parser.add_argument("--out_path", required=True)
+
     #yearly value from ICM.py iterations
     parser.add_argument("--year", required=True, type=int)
 
@@ -229,6 +243,7 @@ def main():
     args = parser.parse_args()
 
     postprocess_hydro(
+        out_path=args.out_path,
         year=args.year,
         base_icm=args.base_icm,
         model=args.model,
