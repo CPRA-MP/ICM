@@ -102,3 +102,4 @@ Main path to ICM exectuable code,/anvil/projects/x-bcs200007/ewhite12/code/ICM
 Model version for API metadata,icm_v26.0.0
 Grid version for API,_v002
 Script folder with version for postprocessing (relative to _Main path_ above),postprocess_v26.0.0
+Location of MPD shared data,cpra_data@mpd.coastal.la.gov:/media/volume/cpra-data01/shared
