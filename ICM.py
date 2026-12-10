@@ -3136,10 +3136,6 @@ for year in range(startyear+elapsed_hotstart,endyear_cycle+1):
     
         scratch_space = os.environ.get("SCRATCH")
     
-        #These are the default paths, we need these as-is later
-        data_path = os.environ.get("CPRA_MP_DATA_BASE_PATH") 
-        catalog_path = os.environ.get("CPRA_MP_DATA_CATALOG_PATH")
-    
         #Scratch location for output
         temp_path = f"{scratch_space}/export_{output_dir_name}"
         temp_data = f"{temp_path}/data/"
@@ -3168,6 +3164,7 @@ for year in range(startyear+elapsed_hotstart,endyear_cycle+1):
             command = [
                 str(cpra_api), #cpra api is needed for correct py env
                 str(script_path),
+                "--out_path", str(temp_path),
                 "--year", str(year),
                 "--base_icm", str(base_icm),
                 "--model", str(model),
@@ -3181,6 +3178,10 @@ for year in range(startyear+elapsed_hotstart,endyear_cycle+1):
             subprocess.call(command)
     
         #Local storage
+        cpra_shared = cpra_api.rsplit("/", 2)[0]
+        data_path = f"{cpra_shared}/data"
+        catalog_path = f"{cpra_shared}/catalog"
+        
         local_data_dir = f"{data_path}/{output_dir_name}/"
         local_catalog_dir = f"{catalog_path}/{output_dir_name}/"
         os.mkdir(local_data_dir)

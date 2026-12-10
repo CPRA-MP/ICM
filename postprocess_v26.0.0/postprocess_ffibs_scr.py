@@ -24,7 +24,11 @@ validate=True
 def kwargs_function(**kwargs):
     return kwargs
 
-def postprocess_ffibs_scr(year,base_icm,model,grid_version,start_year,sterm,gterm):
+def postprocess_ffibs_scr(out_path,year,base_icm,model,grid_version,start_year,sterm,gterm):
+
+    #define where to write processed data and catalog files
+    base_path = f"{out_path}/data"
+    catalog_path = f"{out_path}/catalog"
 
     var = vars_to_process[0]
 
@@ -88,6 +92,8 @@ def postprocess_ffibs_scr(year,base_icm,model,grid_version,start_year,sterm,gter
     previous_umask = os.umask(0o002)
     try:
         write_data(data=raster,
+                   base_path=base_path,
+                   catalog_path=catalog_path,
                    validate=validate,
                    compression="zstd",
                    compression_level=6,
@@ -105,6 +111,9 @@ def main():
     # start_year = 2025
     
     parser = argparse.ArgumentParser()
+    #define output path
+    parser.add_argument("--out_path", required=True)
+    
     #yearly value from ICM.py iterations
     parser.add_argument("--year", required=True, type=int)
 
@@ -119,6 +128,7 @@ def main():
     args = parser.parse_args()
 
     postprocess_ffibs_scr(
+        out_path=args.out_path,
         year=args.year,
         base_icm=args.base_icm,
         model=args.model,
