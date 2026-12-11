@@ -829,6 +829,7 @@ main_path = inputs[78,1].lstrip().rstrip()
 model = inputs[79,1].lstrip().rstrip()
 grid_version = inputs[80,1].lstrip().rstrip()
 script_version = inputs[81,1].lstrip().rstrip()
+MPD_share = inputs[82,1].lstrip().rstrip()
 
 # read in asci grid structure
 asc_grid_file = os.path.normpath(r'%s/veg_grid.asc' % vegetation_dir)
@@ -3129,98 +3130,142 @@ for year in range(startyear+elapsed_hotstart,endyear_cycle+1):
     ##   RUN POSTPROCESSING SCRIPTS FOR HYDRO, VEG, & MORPH     ##
     ##############################################################
     if convert_output == 1:
-        print(f"Postprocessing {year}")
+        try:
+            print(f"Postprocessing {year}")
     
-        #Run info for temporary dir
-        output_dir_name = f"{gterm}_{sterm}_{year}"
+            script_success = True
+            transfer = True
+            
+            #Run info for temporary dir
+            output_dir_name = f"{gterm}_{sterm}_{year}"
     
-        scratch_space = os.environ.get("SCRATCH")
+            scratch_space = os.environ.get("SCRATCH")
+            
+            if not scratch_space:
+                raise RuntimeError("SCRATCH environment variable is not defined.")
+            
+            #Scratch location for output
+            temp_path = f"{scratch_space}/export_{output_dir_name}"
+            temp_data = f"{temp_path}/data/"
+            temp_catalog = f"{temp_path}/catalog/"
     
-        #These are the default paths, we need these as-is later
-        data_path = os.environ.get("CPRA_MP_DATA_BASE_PATH") 
-        catalog_path = os.environ.get("CPRA_MP_DATA_CATALOG_PATH")
+            if os.path.isdir(temp_data) or os.path.isdir(temp_catalog):
+                print(f"Duplicate {output_dir_name} detected in: {scratch_space}")
+                append_dir = '%s_%s' % (os.environ.get('USER',os.environ.get('USERNAME')),dt.datetime.now().strftime('%Y%m%d_%H%M%S'))
+                print(f"Output for this model year will be timestamped with: {append_dir}")
+                Path(f"_DUPLICATE_SCRATCH_{output_dir_name}").touch() #notification file in run folder
+                temp_path = f"{scratch_space}/export_{output_dir_name}_{append_dir}"
+                temp_data = f"{temp_path}/data/"
+                temp_catalog = f"{temp_path}/catalog/"
+                transfer = False
+            
+            #Create temporary dirs in SCRATCH
+            os.makedirs(temp_data)
+            os.makedirs(temp_catalog)
     
-        #Scratch location for output
-        temp_path = f"{scratch_space}/export_{output_dir_name}"
-        temp_data = f"{temp_path}/data/"
-        temp_catalog = f"{temp_path}/catalog/"
+            scripts = {
+                "hydro": [ecohydro_dir, f"{main_path}/{script_version}/postprocess_hydro.py"],
+                "veg_ffibs_cvg": [vegetation_dir, f"{main_path}/{script_version}/postprocess_ffibs_cvg.py"],
+                "veg_ffibs_scr": [vegetation_dir, f"{main_path}/{script_version}/postprocess_ffibs_scr.py"],
+                "veg_spec": [vegetation_dir, f"{main_path}/{script_version}/postprocess_vegty.py"],
+                "morph": [wetland_morph_dir, f"{main_path}/{script_version}/postprocess_morph.py"]
+                }
     
-        #Create temporary dirs in SCRATCH
-        #Note: this will cause an error if the directory exists
-        os.makedirs(temp_data)
-        os.makedirs(temp_catalog)
+            for key,value in scripts.items():
     
-        #Set environment variables to different paths for writing output
-        os.environ["CPRA_MP_DATA_BASE_PATH"] = temp_data
-        os.environ["CPRA_MP_DATA_CATALOG_PATH"] = temp_catalog
+                try:
+                    base_icm = value[0]
+                    script_path = value[1]
     
-        scripts = {
-            "hydro": [ecohydro_dir, f"{main_path}/{script_version}/postprocess_hydro.py"],
-            "veg_ffibs_cvg": [vegetation_dir, f"{main_path}/{script_version}/postprocess_ffibs_cvg.py"],
-            "veg_ffibs_scr": [vegetation_dir, f"{main_path}/{script_version}/postprocess_ffibs_scr.py"],
-            "veg_spec": [vegetation_dir, f"{main_path}/{script_version}/postprocess_vegty.py"],
-            "morph": [wetland_morph_dir, f"{main_path}/{script_version}/postprocess_morph.py"]
-            }
+                    command = [
+                        str(cpra_api), #cpra api is needed for correct py env
+                        str(script_path),
+                        "--out_path", str(temp_path),
+                        "--year", str(year),
+                        "--base_icm", str(base_icm),
+                        "--model", str(model),
+                        "--grid_version", str(grid_version),
+                        "--start_year", str(startyear),
+                        "--sterm", str(sterm),
+                        "--gterm", str(gterm)
+                    ]
     
-        for key,value in scripts.items():
-            base_icm = value[0]
-            script_path = value[1]
-            command = [
-                str(cpra_api), #cpra api is needed for correct py env
-                str(script_path),
-                "--year", str(year),
-                "--base_icm", str(base_icm),
-                "--model", str(model),
-                "--grid_version", str(grid_version),
-                "--start_year", str(startyear),
-                "--sterm", str(sterm),
-                "--gterm", str(gterm)
-            ]
-            print(command)
+                    print(command)
     
-            subprocess.call(command)
+                    script_result = subprocess.run(command)
     
-        #Local storage
-        local_data_dir = f"{data_path}/{output_dir_name}/"
-        local_catalog_dir = f"{catalog_path}/{output_dir_name}/"
-        os.mkdir(local_data_dir)
-        os.mkdir(local_catalog_dir)
+                    if script_result.returncode == 0:
+                        print(f"{key}: Postprocessing successful!")
+                    else:
+                        print(f"{key}: Postprocessing failed with exit code {script_result.returncode}")
+                        script_success = False
     
-        cmd_data = ["rsync", "-rt", temp_data, local_data_dir]
-        local_data_result = subprocess.call(cmd_data)
+                except Exception as e:
+                    print(f"{key}: Postprocessing failed: {e}")
+                    script_success = False
     
-        if local_data_result == 0:
-            print("Local Data Transfer: Sync successful!")
-        else:
-            print(f"Local Data Transfer: Sync failed with exit code {local_data_result}")
+            #Local storage
+            cpra_shared = cpra_api.rsplit("/", 2)[0]
+            data_path = f"{cpra_shared}/data"
+            catalog_path = f"{cpra_shared}/catalog"
     
-        cmd_catalog = ["rsync", "-rt", temp_catalog, local_catalog_dir]
-        local_catalog_result = subprocess.call(cmd_catalog)
+            local_data_dir = f"{data_path}/{output_dir_name}/"
+            local_catalog_dir = f"{catalog_path}/{output_dir_name}/"
     
-        if local_catalog_result == 0:
-            print("Local Catalog Transfer: Sync successful!")
-        else:
-            print(f"Local Catalog Transfer: Sync failed with exit code {local_catalog_result}")
-        
-        #Data transfer to portal
-        data_dest = os.environ.get("DATA_DEST")
-        catalog_dest = os.environ.get("CATALOG_DEST")
+            os.mkdir(local_data_dir)
+            os.mkdir(local_catalog_dir)
     
-        cmd_transfer_data = ["rsync", "-rt", local_data_dir, data_dest]
-        transfer_data = subprocess.call(cmd_transfer_data)
+            #Local data transfer
+            cmd_data = ["rsync", "-rt", temp_data, local_data_dir]
+            print(cmd_data)
+            local_data_result = subprocess.run(cmd_data)
     
-        if transfer_data == 0:
-            print("Data transfer to portal: Sync successful!")
-        else:
-            print(f"Data transfer to portal: Sync failed with exit code {transfer_data}")
+            if local_data_result.returncode == 0:
+                print("Local Data Transfer: Sync successful!")
+            else:
+                print(f"Local Data Transfer: Sync failed with exit code {local_data_result.returncode}")
     
-        cmd_transfer_catalog = ["rsync", "-rt", local_catalog_dir, catalog_dest]
-        transfer_catalog = subprocess.call(cmd_transfer_catalog)
+            #Local catalog transfer
+            cmd_catalog = ["rsync", "-rt", temp_catalog, local_catalog_dir]
+            local_catalog_result = subprocess.run(cmd_catalog)
     
-        if transfer_data == 0:
-            print("Catalog transfer to portal: Sync successful!")
-        else:
-            print(f"Catalog transfer to portal: Sync failed with exit code {transfer_data}")
+            if local_catalog_result.returncode == 0:
+                print("Local Catalog Transfer: Sync successful!")
+            else:
+                print(f"Local Catalog Transfer: Sync failed with exit code {local_catalog_result.returncode}")
+    
+            #Data transfer to portal
+            if transfer and script_success and local_data_result.returncode == 0 and local_catalog_result.returncode == 0:
+                data_dest = f"{MPD_share}/data/"
+                catalog_dest = f"{MPD_share}/catalog/"
+    
+                if not data_dest or not catalog_dest:
+                    raise RuntimeError("Portal destination variables are not defined.")
+    
+                cmd_transfer_data = ["rsync", "-rt", local_data_dir, data_dest]
+                transfer_data = subprocess.run(cmd_transfer_data)
+    
+                if transfer_data.returncode == 0:
+                    print("Data transfer to portal: Sync successful!")
+    
+                    cmd_transfer_catalog = ["rsync", "-rt", local_catalog_dir, catalog_dest]
+                    transfer_catalog = subprocess.run(cmd_transfer_catalog)
+    
+                    if transfer_catalog.returncode == 0:
+                        print("Catalog transfer to portal: Sync successful!")
+                    else:
+                        print(f"Catalog transfer to portal: Sync failed with exit code {transfer_catalog.returncode}")
+    
+                else:
+                    print(f"Data transfer to portal: Sync failed with exit code {transfer_data.returncode}")
+                    print("Catalog transfer to portal skipped.")
+    
+            else:
+                print("Portal transfer skipped due to postprocessing or local transfer failures.")
+    
+        except Exception as e:
+            print(f"ERROR: Postprocessing workflow failed for year {year}: {e}")
+            print(f"Remaining postprocessing operations skipped for year {year}.")
 
      
 print('\n\n\n')
