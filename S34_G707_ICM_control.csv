@@ -97,7 +97,7 @@ Fixed BIDEM xyz grid for BIDEM directory 6,MP2023_S00_G000_C000_U00_V00_Chandele
 #########################################################################,
 ## Post-processing information,
 Convert ICM outputs to Parquet/COG (1) or no conversion (0),1
-Location of CPRA API,/anvil/projects/x-bcs200007/shared/python/cpra-python2
+Location of CPRA API,/anvil/projects/x-bcs200007/shared/python/cpra-python3
 Main path to ICM exectuable code,/anvil/projects/x-bcs200007/ewhite12/code/ICM
 Model version for API metadata,icm_v26.0.0
 Grid version for API,_v002
