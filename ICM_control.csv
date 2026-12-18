@@ -68,7 +68,7 @@ Y coordinate(UTM meters) of lower left corner of Fisheries input ASCII file,0
 ## Filenaming settings,
 Filename prefix to use for all files,MP2029
 Scenario term for filename(S22),S34
-Group term for filename (G333),G707
+Group term for filename (G333),G708
 CLARA term for filename(C22),C000
 Uncertainty term for filename(U22),U00
 Variance term for filename(V22),V00
